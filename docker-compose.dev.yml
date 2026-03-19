@@ -1,0 +1,53 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://barber:barber@postgres:5432/barbershop
+      API_HOST: ${API_HOST}
+      API_PORT: ${API_PORT}
+    ports:
+      - "${API_PORT}:${API_PORT}"
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: python -m run
+
+  webapp:
+    build:
+      context: .
+      dockerfile: Dockerfile.webapp.dev
+    env_file: .env
+    volumes:
+      - ./webapp:/app
+      - webapp_node_modules:/app/node_modules
+    ports:
+      - "${WEB_PORT}:${WEB_PORT}"
+    command: sh -c "npm install && npm run dev"
+    environment:
+      - VITE_PROXY_TARGET=http://bot:${API_PORT}
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: barber
+      POSTGRES_PASSWORD: barber
+      POSTGRES_DB: barbershop
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barber"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data_dev:
+  webapp_node_modules:
